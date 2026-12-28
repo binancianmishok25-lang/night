@@ -1,0 +1,11 @@
+{
+  "schemaVersion": 1,
+  "id": "nightshade",
+  "version": "${version}",
+  "name": "NIGHTSHADE",
+  "description": "Модульний клієнтський набір інструментів із фіолетовим ClickGUI.",
+  "environment": "client",
+  "mixins": ["nightshade.mixins.json"],
+  "entrypoints": { "client": ["dev.nightshade.client.NightshadeClient"] },
+  "depends": { "fabricloader": ">=0.18.4", "minecraft": "~1.21.11", "java": ">=21", "fabric-api": "*" }
+}
