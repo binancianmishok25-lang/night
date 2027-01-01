@@ -14,7 +14,7 @@ public final class FreecamModule extends Module {
     private FreecamCamera camera;
 
     public FreecamModule() {
-        super("Freecam", "Відокремлює камеру від нерухомого гравця; рух WASD, Space і Shift.", Category.MOVEMENT, 0);
+        super("Freecam", "Відокремлює камеру від нерухомого гравця; рух WASD, Space і Shift.", Category.PLAYER, 0);
     }
     public FreecamCamera cameraEntity() { return camera; }
     @Override protected void onEnable(Minecraft client) {
