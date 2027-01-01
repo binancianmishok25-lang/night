@@ -5,351 +5,302 @@ import dev.nightshade.client.module.Category;
 import dev.nightshade.client.module.Module;
 import dev.nightshade.client.module.ModuleRegistry;
 import dev.nightshade.client.setting.NumberSetting;
-import dev.nightshade.client.setting.BlockSelectionSetting;
-import dev.nightshade.client.module.render.BlockEspModule;
 import dev.nightshade.client.setting.Setting;
-import java.io.IOException;
-import java.nio.file.Files;
-import java.nio.file.Path;
+import java.util.List;
+import java.util.Locale;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.network.chat.Component;
-import net.fabricmc.loader.api.FabricLoader;
 import org.lwjgl.glfw.GLFW;
 
+/**
+ * Nightshade's compact glass-inspired ClickGUI.
+ * The screen is intentionally drawn with vector primitives and Minecraft's
+ * high-resolution UI font so it remains crisp at every GUI scale.
+ */
 public final class ClickGuiScreen extends Screen {
-    private static final int WIDTH = 350;
-    private static final int HEADER = 29;
+    private static final int W = 884;
+    private static final int H = 520;
+    private static final int SIDEBAR = 174;
+    private static final int TOP = 54;
+    private static final int VIOLET = 0xFFB66BFF;
+    private static final int TEXT = 0xFFF1EAF8;
+    private static final int MUTED = 0xFF95899F;
+    private static final int PANEL = 0xE916121F;
     private final ModuleRegistry modules;
     private final ClientConfig config;
     private Category category = Category.RENDER;
+    private Module selected;
+    private Module binding;
+    private String search = "";
+    private int scroll;
     private boolean dragging;
     private double dragX, dragY;
-    private Module bindingModule;
-    private Module expandedModule;
-    private String searchQuery = "";
-    private String selectedProfile;
-    private String renameBuffer = "";
-    private boolean renamingProfile;
+    private int originX, originY;
 
     public ClickGuiScreen(ModuleRegistry modules, ClientConfig config) {
         super(Component.literal("NIGHTSHADE"));
         this.modules = modules;
         this.config = config;
-        this.selectedProfile = config.activeProfile();
+        selected = modules.in(Category.RENDER).stream().findFirst().orElse(null);
     }
 
-    @Override public void render(GuiGraphics graphics, int mouseX, int mouseY, float delta) {
-        int x = config.guiX(), y = config.guiY();
-        int height = Math.max(110, Math.min(480, this.height - y - 12));
-        int alpha = (int) (config.opacity() * 255) << 24;
-        graphics.fill(x, y, x + WIDTH, y + height, alpha | 0x17151D);
-        graphics.fill(x, y, x + WIDTH, y + HEADER, 0xFF211A2C);
-        graphics.fill(x, y + HEADER, x + 3, y + height, 0xFF9A5CFF);
-        graphics.drawString(font, "NIGHTSHADE", x + 13, y + 9, 0xFFE9DFFF, false);
-        graphics.drawString(font, "1.21.11 · " + modules.all().stream().filter(Module::enabled).count() + " активні", x + WIDTH - 142, y + 9, 0xFFAAA2B5, false);
-        graphics.drawString(font, "Пошук  " + searchQuery + (searchQuery.isEmpty() ? "_" : ""), x + 13, y + 34, 0xFFC7B2E4, false);
-        drawCategories(graphics, x, y);
+    @Override
+    public void render(GuiGraphics g, int mouseX, int mouseY, float delta) {
+        int x = Math.max(8, (width - W) / 2);
+        int y = Math.max(8, (height - H) / 2);
+        originX = x;
+        originY = y;
+        int w = Math.min(W, width - 16);
+        int h = Math.min(H, height - 16);
+
+        g.fill(0, 0, width, height, 0x6505000B);
+        g.fill(x + 4, y + 6, x + w + 4, y + h + 6, 0x55000000);
+        g.fill(x, y, x + w, y + h, PANEL);
+        border(g, x, y, x + w, y + h, 0xFF4B2B60);
+        g.fill(x, y, x + w, y + 58, 0xF21E1728);
+        g.fill(x, y + 57, x + w, y + 59, 0xFF7138A4);
+
+        // Brand and top navigation
+        g.drawString(font, "✦", x + 20, y + 17, VIOLET, false);
+        g.drawString(font, "NIGHTSHADE", x + 43, y + 12, TEXT, false);
+        g.drawString(font, "CLIENT  /  1.0", x + 44, y + 29, MUTED, false);
+        drawTopTab(g, x + 250, y + 19, "МОДУЛІ", true);
+        drawTopTab(g, x + 355, y + 19, "HUD", false);
+        drawTopTab(g, x + 430, y + 19, "КОНФІГИ", category == Category.CONFIG);
+        drawTopTab(g, x + 545, y + 19, "ДИЗАЙН", false);
+        g.drawString(font, "—   □   ×", x + w - 72, y + 20, MUTED, false);
+
+        // Left navigation
+        g.fill(x + 1, y + 59, x + SIDEBAR, y + h - 1, 0xB70E0B15);
+        g.drawString(font, "НАВІГАЦІЯ", x + 19, y + 78, MUTED, false);
+        drawNav(g, x, y, Category.RENDER, "◉", 104, mouseX, mouseY);
+        drawNav(g, x, y, Category.PLAYER, "♙", 148, mouseX, mouseY);
+        drawNav(g, x, y, Category.WORLD, "◇", 192, mouseX, mouseY);
+        drawNav(g, x, y, Category.CONFIG, "▤", 248, mouseX, mouseY);
+
+        g.fill(x + 15, y + h - 88, x + SIDEBAR - 14, y + h - 18, 0xFF1B1424);
+        border(g, x + 15, y + h - 88, x + SIDEBAR - 14, y + h - 18, 0xFF382445);
+        g.drawString(font, "●", x + 27, y + h - 69, 0xFF8DDB9B, false);
+        g.drawString(font, "Minecraft 1.21.11", x + 42, y + h - 69, TEXT, false);
+        g.drawString(font, "Fabric  ·  ONLINE", x + 27, y + h - 48, 0xFFB9A5D0, false);
+        g.drawString(font, "VIOLET  ♡", x + 27, y + h - 31, VIOLET, false);
+
         if (category == Category.CONFIG) {
-            drawProfiles(graphics, x, y);
-            graphics.drawString(font, "Профілі зберігаються окремо в config/nightshade.", x + 13, y + height - 15, 0xFF827B89, false);
-            super.render(graphics, mouseX, mouseY, delta);
+            drawProfiles(g, x, y, w, h);
+        } else {
+            drawModules(g, x, y, w, mouseX, mouseY);
+            drawSettings(g, x, y, w, h);
+        }
+
+        g.drawString(font, "NIGHTSHADE  •  GRAPHITE / VIOLET", x + SIDEBAR + 20, y + h - 17, 0xFF786B83, false);
+        super.render(g, mouseX, mouseY, delta);
+    }
+
+    private void drawTopTab(GuiGraphics g, int x, int y, String label, boolean active) {
+        if (active) {
+            g.fill(x - 10, y - 8, x + font.width(label) + 12, y + 17, 0xFF39234D);
+            border(g, x - 10, y - 8, x + font.width(label) + 12, y + 17, 0xFF9B54D2);
+        }
+        g.drawString(font, label, x, y, active ? TEXT : MUTED, false);
+    }
+
+    private void drawNav(GuiGraphics g, int x, int y, Category item, String icon, int offset, int mx, int my) {
+        boolean active = category == item;
+        int left = x + 12, top = y + offset;
+        if (active) {
+            g.fill(left, top - 8, x + SIDEBAR - 12, top + 21, 0xFF39234D);
+            g.fill(left, top - 8, left + 3, top + 21, VIOLET);
+            border(g, left, top - 8, x + SIDEBAR - 12, top + 21, 0xFF75429A);
+        } else if (mx >= left && mx <= x + SIDEBAR - 12 && my >= top - 8 && my <= top + 21) {
+            g.fill(left, top - 8, x + SIDEBAR - 12, top + 21, 0xFF211A2C);
+        }
+        g.drawString(font, icon, x + 27, top, active ? VIOLET : MUTED, false);
+        g.drawString(font, item.title(), x + 51, top, active ? TEXT : 0xFFBDB3C8, false);
+        if (item != Category.CONFIG) {
+            int count = modules.in(item).size();
+            g.drawString(font, String.valueOf(count), x + SIDEBAR - 37, top, MUTED, false);
+        }
+    }
+
+    private void drawModules(GuiGraphics g, int x, int y, int w, int mx, int my) {
+        int left = x + SIDEBAR + 18;
+        int right = x + w - 258;
+        g.drawString(font, category.title(), left, y + 78, TEXT, false);
+        g.drawString(font, category == Category.RENDER ? "ВІЗУАЛІЗАЦІЯ СВІТУ ТА ОБ'ЄКТІВ"
+                : category == Category.PLAYER ? "ІНСТРУМЕНТИ ГРАВЦЯ" : "СВІТОВІ ІНСТРУМЕНТИ", left, y + 96, MUTED, false);
+        g.fill(left, y + 117, right, y + 145, 0xFF17121F);
+        border(g, left, y + 117, right, y + 145, 0xFF4B315E);
+        g.drawString(font, "⌕  " + (search.isEmpty() ? "Пошук модулів..." : search), left + 10, y + 126, search.isEmpty() ? MUTED : TEXT, false);
+
+        List<Module> visible = modules.in(category).stream().filter(m -> search.isEmpty()
+                || m.name().toLowerCase(Locale.ROOT).contains(search.toLowerCase(Locale.ROOT))
+                || m.description().toLowerCase(Locale.ROOT).contains(search.toLowerCase(Locale.ROOT))).toList();
+        int cardW = (right - left - 12) / 2;
+        int cardY = y + 158;
+        for (int i = 0; i < visible.size(); i++) {
+            Module module = visible.get(i);
+            int col = i % 2, row = i / 2 - scroll;
+            int cx = left + col * (cardW + 12);
+            int cy = cardY + row * 66;
+            if (cy < cardY - 66 || cy > y + 414) continue;
+            boolean active = module.enabled();
+            boolean chosen = module == selected;
+            g.fill(cx, cy, cx + cardW, cy + 56, chosen ? 0xFF2D1D3C : 0xFF1A1521);
+            border(g, cx, cy, cx + cardW, cy + 56, chosen ? 0xFFB56AF2 : active ? 0xFF75429A : 0xFF382B43);
+            g.drawString(font, iconFor(module), cx + 10, cy + 12, VIOLET, false);
+            g.drawString(font, module.name(), cx + 32, cy + 8, TEXT, false);
+            g.drawString(font, module.description(), cx + 32, cy + 25, MUTED, false);
+            g.fill(cx + cardW - 42, cy + 10, cx + cardW - 13, cy + 27, active ? 0xFF8F42C7 : 0xFF37303E);
+            g.fill(cx + cardW - (active ? 26 : 39), cy + 12, cx + cardW - (active ? 15 : 28), cy + 25, active ? 0xFFFFFFFF : 0xFF92889A);
+            g.drawString(font, "⚙", cx + cardW - 24, cy + 35, chosen ? VIOLET : MUTED, false);
+        }
+        if (category == Category.WORLD && visible.isEmpty()) {
+            g.drawString(font, "Світові модулі готуються до наступного етапу.", left + 12, cardY + 14, MUTED, false);
+            g.drawString(font, "Тут з'являться інструменти аналізу блоків та оточення.", left + 12, cardY + 32, MUTED, false);
+        }
+    }
+
+    private String iconFor(Module module) {
+        String name = module.name().toLowerCase(Locale.ROOT);
+        if (name.contains("esp") || name.contains("highlight")) return "◉";
+        if (name.contains("tracer") || name.contains("breadcrumb")) return "⌁";
+        if (name.contains("bright")) return "☼";
+        if (name.contains("eat") || name.contains("tool") || name.contains("respawn")) return "♙";
+        return "◇";
+    }
+
+    private void drawSettings(GuiGraphics g, int x, int y, int w, int h) {
+        int left = x + w - 244, top = y + 72, right = x + w - 16, bottom = y + h - 39;
+        g.fill(left, top, right, bottom, 0xFF17121F);
+        border(g, left, top, right, bottom, 0xFF56336B);
+        if (selected == null || selected.category() != category) {
+            g.drawString(font, "ОБЕРИ МОДУЛЬ", left + 14, top + 18, TEXT, false);
+            g.drawString(font, "Параметри з'являться тут.", left + 14, top + 39, MUTED, false);
             return;
         }
-        int rowY = y + 97;
-        for (Module module : visibleModules()) {
-            graphics.fill(x + 10, rowY, x + WIDTH - 10, rowY + 27, module.enabled() ? 0xFF30233F : 0xFF211F27);
-            graphics.drawString(font, module.name(), x + 19, rowY + 5, module.enabled() ? 0xFFE8D8FF : 0xFFB5AFBC, false);
-            String bind = module.keyCode() == 0 ? "NONE" : "KEY " + module.keyCode();
-            graphics.drawString(font, bindingModule == module ? "PRESS KEY" : bind, x + WIDTH - 119, rowY + 5,
-                    bindingModule == module ? 0xFFE8D8FF : 0xFF77727D, false);
-            graphics.drawString(font, module.enabled() ? "ON" : "OFF", x + WIDTH - 42, rowY + 5,
-                    module.enabled() ? 0xFFC394FF : 0xFF77727D, false);
-            rowY += 32;
+        g.drawString(font, selected.name(), left + 14, top + 16, TEXT, false);
+        g.drawString(font, selected.enabled() ? "● АКТИВНИЙ" : "○ ВИМКНЕНО", left + 14, top + 35,
+                selected.enabled() ? 0xFFB77BEB : MUTED, false);
+        g.fill(left + 12, top + 56, right - 12, top + 57, 0xFF493052);
+        int row = top + 70;
+        g.drawString(font, "НАЛАШТУВАННЯ", left + 14, row, VIOLET, false);
+        row += 24;
+        for (Setting<?> setting : selected.settings()) {
+            if (row > bottom - 42) break;
+            g.drawString(font, setting.name(), left + 14, row, 0xFFD9D0E1, false);
+            String value = setting.serialize();
+            if (value.length() > 20) value = value.substring(0, 17) + "...";
+            g.drawString(font, value, left + 14, row + 14, VIOLET, false);
+            g.fill(left + 14, row + 32, right - 14, row + 33, 0xFF34263F);
+            row += 48;
         }
-        if (expandedModule != null && visibleModules().contains(expandedModule)) {
-            rowY += 2;
-            for (Setting<?> setting : expandedModule.settings()) {
-                graphics.fill(x + 18, rowY, x + WIDTH - 18, rowY + 19, 0xFF26212C);
-                graphics.drawString(font, setting.name(), x + 25, rowY + 5, 0xFFC8BBD5, false);
-                String value = setting instanceof BlockSelectionSetting selected ? selected.size() + " blocks" : setting.serialize();
-                graphics.drawString(font, value, x + WIDTH - 104, rowY + 5, 0xFFD9B8FF, false);
-                rowY += 21;
-            }
-        }
-        String footer = expandedModule instanceof BlockEspModule
-                ? "Наведіться на блок: ЛКМ додає · ПКМ прибирає останній"
-                : "ЛКМ: перемкнути · ПКМ: keybind · коліщатко: прозорість";
-        graphics.drawString(font, footer, x + 13, y + height - 15, 0xFF827B89, false);
-        super.render(graphics, mouseX, mouseY, delta);
+        g.drawString(font, binding == selected ? "НАТИСНИ КЛАВІШУ..." : "ПКМ: KEYBIND  •  СЕРЕДНЯ: ВИБІР",
+                left + 12, bottom - 20, MUTED, false);
     }
 
-    private void drawCategories(GuiGraphics graphics, int x, int y) {
-        int tabX = x + 13, tabY = y + 58;
-        for (Category item : Category.values()) {
-            graphics.drawString(font, item.title(), tabX, tabY, item == category ? 0xFFAF7BFF : 0xFF8A8491, false);
-            tabX += font.width(item.title()) + 13;
-            if (tabX > x + WIDTH - 50) { tabX = x + 13; tabY += 15; }
-        }
-    }
-
-    private void drawProfiles(GuiGraphics graphics, int x, int y) {
-        int top = y + 97;
-        graphics.drawString(font, "Профіль: " + config.activeProfile(), x + 13, top, 0xFFE2D3F4, false);
-        drawButton(graphics, x + 12, top + 17, x + 91, top + 39, "+ Створити");
-        drawButton(graphics, x + 96, top + 17, x + 175, top + 39, "Назва");
-        drawButton(graphics, x + 180, top + 17, x + 259, top + 39, "Експорт");
-        drawButton(graphics, x + 264, top + 17, x + 338, top + 39, "Імпорт");
-        graphics.drawString(font, renamingProfile ? "Нова назва: " + renameBuffer + "_"
-                : "ЛКМ: завантажити · ПКМ: видалити · середня: вибрати", x + 13, top + 45,
-                renamingProfile ? 0xFFC7A6F1 : 0xFF91899A, false);
-        int rowY = top + 64;
+    private void drawProfiles(GuiGraphics g, int x, int y, int w, int h) {
+        int left = x + SIDEBAR + 24;
+        g.drawString(font, "Профілі конфігурації", left, y + 82, TEXT, false);
+        g.drawString(font, "Окремі набори модулів та параметрів", left, y + 101, MUTED, false);
+        int row = y + 135;
         for (String profile : config.profiles()) {
-            boolean active = profile.equals(config.activeProfile());
-            graphics.fill(x + 12, rowY, x + 338, rowY + 24, active ? 0xFF352442 : 0xFF211F27);
-            graphics.drawString(font, profile + (active ? "  АКТИВНИЙ" : ""), x + 21, rowY + 7,
-                    profile.equals(selectedProfile) ? 0xFFD7B7FF : 0xFFB5AFBC, false);
-            rowY += 28;
+            g.fill(left, row, x + w - 24, row + 42, profile.equals(config.activeProfile()) ? 0xFF352344 : 0xFF1A1521);
+            border(g, left, row, x + w - 24, row + 42, profile.equals(config.activeProfile()) ? 0xFF9B58C8 : 0xFF403048);
+            g.drawString(font, profile, left + 14, row + 8, TEXT, false);
+            g.drawString(font, profile.equals(config.activeProfile()) ? "АКТИВНИЙ" : "НАТИСНИ, ЩОБ ЗАВАНТАЖИТИ",
+                    left + 14, row + 24, MUTED, false);
+            row += 52;
         }
     }
 
-    private void drawButton(GuiGraphics graphics, int left, int top, int right, int bottom, String label) {
-        graphics.fill(left, top, right, bottom, 0xFF30253C);
-        graphics.drawString(font, label, left + 8, top + 7, 0xFFD8C3F0, false);
+    private void border(GuiGraphics g, int x1, int y1, int x2, int y2, int color) {
+        g.fill(x1, y1, x2, y1 + 1, color);
+        g.fill(x1, y2 - 1, x2, y2, color);
+        g.fill(x1, y1, x1 + 1, y2, color);
+        g.fill(x2 - 1, y1, x2, y2, color);
     }
 
-    private void profileMessage(String message) {
-        Minecraft.getInstance().gui.getChat().addMessage(Component.literal("[NIGHTSHADE] " + message));
-    }
-
-    private boolean clickProfiles(double mouseX, double mouseY, int button, int x, int y) {
-        int top = y + 97;
-        if (mouseY >= top + 17 && mouseY < top + 39) {
-            if (mouseX >= x + 12 && mouseX < x + 91 && button == 0) {
-                int index = 1;
-                while (config.profiles().contains("profile-" + index)) index++;
-                String name = "profile-" + index;
-                if (config.createProfile(name, modules) && config.switchProfile(name, modules, Minecraft.getInstance())) {
-                    selectedProfile = name;
-                    profileMessage("Створено профіль " + name);
-                }
-                return true;
-            }
-            if (mouseX >= x + 96 && mouseX < x + 175 && button == 0) {
-                if (selectedProfile.equals("default")) { profileMessage("Профіль default захищений від перейменування."); return true; }
-                renamingProfile = true;
-                renameBuffer = selectedProfile.equals("default") ? "" : selectedProfile;
-                return true;
-            }
-            if (mouseX >= x + 180 && mouseX < x + 259 && button == 0) {
-                Path destination = configExportDirectory().resolve(selectedProfile + ".json");
-                profileMessage(config.exportProfile(selectedProfile, destination) ? "Експортовано в " + destination
-                        : "Не вдалося експортувати профіль.");
-                return true;
-            }
-            if (mouseX >= x + 264 && mouseX < x + 338 && button == 0) {
-                importLatestProfile();
-                return true;
-            }
+    @Override
+    public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
+        double mx = event.x(), my = event.y();
+        int x = originX, y = originY, button = event.button(), w = Math.min(W, width - 16);
+        if (button == 0 && my >= y && my < y + 58 && mx >= x && mx < x + w) {
+            dragging = true; dragX = mx - x; dragY = my - y; return true;
         }
-        int rowY = top + 64;
-        for (String profile : config.profiles()) {
-            if (mouseX >= x + 12 && mouseX < x + 338 && mouseY >= rowY && mouseY < rowY + 24) {
-                selectedProfile = profile;
-                if (button == 1) {
-                    profileMessage(config.deleteProfile(profile, modules, Minecraft.getInstance())
-                            ? "Видалено профіль " + profile : "Профіль default не можна видалити.");
-                    selectedProfile = config.activeProfile();
-                } else if (button == 0 && config.switchProfile(profile, modules, Minecraft.getInstance())) {
-                    profileMessage("Завантажено профіль " + profile);
-                }
-                return true;
-            }
-            rowY += 28;
+        if (mx >= x + 12 && mx <= x + SIDEBAR - 12) {
+            if (my >= y + 96 && my < y + 132) { category = Category.RENDER; selected = modules.in(category).stream().findFirst().orElse(null); return true; }
+            if (my >= y + 140 && my < y + 176) { category = Category.PLAYER; selected = modules.in(category).stream().findFirst().orElse(null); return true; }
+            if (my >= y + 184 && my < y + 220) { category = Category.WORLD; selected = null; return true; }
+            if (my >= y + 240 && my < y + 278) { category = Category.CONFIG; return true; }
         }
-        return true;
-    }
-
-    private Path configExportDirectory() {
-        return FabricLoader.getInstance().getConfigDir().resolve("nightshade").resolve("exports");
-    }
-
-    private void importLatestProfile() {
-        Path directory = configExportDirectory();
-        try {
-            if (!Files.isDirectory(directory)) { profileMessage("Спочатку експортуйте профіль у цій сесії."); return; }
-            Path source;
-            try (var stream = Files.list(directory)) {
-                source = stream.filter(path -> path.getFileName().toString().endsWith(".json"))
-                        .max(java.util.Comparator.comparingLong(path -> path.toFile().lastModified())).orElse(null);
-            }
-            if (source == null) { profileMessage("Файлів експорту немає."); return; }
-            int index = 1;
-            while (config.profiles().contains("imported-" + index)) index++;
-            String name = "imported-" + index;
-            if (config.importProfile(name, source) && config.switchProfile(name, modules, Minecraft.getInstance())) {
-                selectedProfile = name;
-                profileMessage("Імпортовано " + source.getFileName() + " як " + name);
-            } else profileMessage("Не вдалося імпортувати профіль.");
-        } catch (IOException exception) {
-            profileMessage("Помилка читання експорту: " + exception.getMessage());
-        }
-    }
-
-    private Category categoryAt(double mouseX, double mouseY, int x, int y) {
-        int tabX = x + 13, tabY = y + 58;
-        for (Category item : Category.values()) {
-            int tabWidth = font.width(item.title());
-            if (mouseX >= tabX && mouseX <= tabX + tabWidth && mouseY >= tabY - 2 && mouseY <= tabY + 11) return item;
-            tabX += tabWidth + 13;
-            if (tabX > x + WIDTH - 50) { tabX = x + 13; tabY += 15; }
-        }
-        return null;
-    }
-
-    private java.util.List<Module> visibleModules() {
-        String query = searchQuery.toLowerCase(java.util.Locale.ROOT);
-        return modules.in(category).stream().filter(module -> query.isEmpty()
-                || module.name().toLowerCase(java.util.Locale.ROOT).contains(query)
-                || module.description().toLowerCase(java.util.Locale.ROOT).contains(query)).toList();
-    }
-
-    @Override public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
-        double mouseX = event.x(), mouseY = event.y();
-        int button = event.button();
-        int x = config.guiX(), y = config.guiY();
-        if (button == 1 && (mouseX < x || mouseX >= x + WIDTH || mouseY < y || mouseY >= y + 480)) { onClose(); return true; }
-        if (button == 0 && mouseY >= y && mouseY < y + HEADER && mouseX >= x && mouseX < x + WIDTH) {
-            dragging = true; dragX = mouseX - x; dragY = mouseY - y; return true;
-        }
-        Category clickedCategory = categoryAt(mouseX, mouseY, x, y);
-        if (clickedCategory != null) { category = clickedCategory; return true; }
-        if (category == Category.CONFIG) return clickProfiles(mouseX, mouseY, button, x, y);
-        int rowY = y + 97;
-        for (Module module : visibleModules()) {
-            if (mouseX >= x + 10 && mouseX <= x + WIDTH - 10 && mouseY >= rowY && mouseY < rowY + 27) {
-                if (button == 1) { bindingModule = module; return true; }
-                if (button == 2) { expandedModule = expandedModule == module ? null : module; return true; }
-                try { module.toggle(Minecraft.getInstance()); config.capture(modules); config.save(); }
-                catch (RuntimeException exception) { Minecraft.getInstance().gui.getChat().addMessage(Component.literal("[NIGHTSHADE] " + exception.getMessage())); }
-                return true;
-            }
-            rowY += 32;
-        }
-        if (expandedModule != null && visibleModules().contains(expandedModule)) {
-            rowY += 2;
-            for (Setting<?> setting : expandedModule.settings()) {
-                if (mouseX >= x + 18 && mouseX <= x + WIDTH - 18 && mouseY >= rowY && mouseY < rowY + 19) {
-                    if (setting instanceof BlockSelectionSetting && expandedModule instanceof BlockEspModule blockEsp) {
-                        if (button == 0) {
-                            Minecraft client = Minecraft.getInstance();
-                            if (client.hitResult instanceof net.minecraft.world.phys.BlockHitResult hit && client.level != null) {
-                                profileMessage(blockEsp.capture(client.level.getBlockState(hit.getBlockPos()))
-                                        ? "Блок додано до ESP." : "Блок уже вибраний або ціль не підходить.");
-                            } else profileMessage("Наведіться на блок і натисніть його рядок у ClickGUI.");
-                        } else if (button == 1) {
-                            profileMessage(blockEsp.removeLastBlock() ? "Останній блок прибрано." : "Список блоків порожній.");
-                        }
-                    } else if (setting instanceof NumberSetting number && button == 1) number.reverse(); else setting.cycle();
-                    config.capture(modules);
-                    config.save();
+        if (category == Category.CONFIG) {
+            int row = y + 135;
+            for (String profile : config.profiles()) {
+                if (my >= row && my < row + 42 && button == 0) {
+                    if (config.switchProfile(profile, modules, Minecraft.getInstance())) selected = modules.in(category).stream().findFirst().orElse(null);
                     return true;
                 }
-                rowY += 21;
+                row += 52;
+            }
+            return true;
+        }
+        int left = x + SIDEBAR + 18, right = x + w - 258, cardW = (right - left - 12) / 2;
+        List<Module> visible = modules.in(category).stream().filter(m -> search.isEmpty()
+                || m.name().toLowerCase(Locale.ROOT).contains(search.toLowerCase(Locale.ROOT))
+                || m.description().toLowerCase(Locale.ROOT).contains(search.toLowerCase(Locale.ROOT))).toList();
+        int cardY = y + 158;
+        for (int i = 0; i < visible.size(); i++) {
+            Module module = visible.get(i);
+            int cx = left + (i % 2) * (cardW + 12), cy = cardY + (i / 2 - scroll) * 66;
+            if (mx >= cx && mx <= cx + cardW && my >= cy && my <= cy + 56) {
+                selected = module;
+                if (button == 1) { binding = module; return true; }
+                if (button == 2) return true;
+                try { module.toggle(Minecraft.getInstance()); config.capture(modules); config.save(); }
+                catch (RuntimeException ignored) { }
+                return true;
+            }
+        }
+        if (selected != null && mx >= x + w - 244 && my >= y + 140) {
+            int row = y + 166;
+            for (Setting<?> setting : selected.settings()) {
+                if (my >= row && my < row + 44) {
+                    if (setting instanceof NumberSetting number && button == 1) number.reverse();
+                    else setting.cycle();
+                    config.capture(modules); config.save(); return true;
+                }
+                row += 48;
             }
         }
         return true;
     }
 
     @Override public boolean mouseDragged(MouseButtonEvent event, double mouseX, double mouseY) {
-        if (dragging) {
-            config.guiPosition((int) Math.max(0, Math.min(width - WIDTH, mouseX - this.dragX)),
-                    (int) Math.max(0, Math.min(height - 100, mouseY - this.dragY)));
-            return true;
-        }
+        if (dragging) return true;
         return super.mouseDragged(event, mouseX, mouseY);
     }
-
-    @Override public boolean mouseReleased(MouseButtonEvent event) {
-        if (dragging) config.save();
-        dragging = false;
-        return super.mouseReleased(event);
-    }
-
+    @Override public boolean mouseReleased(MouseButtonEvent event) { dragging = false; return super.mouseReleased(event); }
     @Override public boolean mouseScrolled(double mouseX, double mouseY, double horizontal, double vertical) {
-        config.opacity(config.opacity() + (vertical > 0 ? 0.05 : -0.05));
+        if (mouseX < originX + SIDEBAR + 450) scroll = Math.max(0, Math.min(8, scroll + (vertical < 0 ? 1 : -1)));
+        else config.opacity(config.opacity() + (vertical > 0 ? 0.03 : -0.03));
         return true;
     }
-
-    @Override public boolean isPauseScreen() { return false; }
-    @Override public void onClose() { config.save(); super.onClose(); }
     @Override public boolean keyPressed(KeyEvent event) {
-        if (renamingProfile) {
-            if (event.key() == GLFW.GLFW_KEY_ESCAPE) { renamingProfile = false; return true; }
-            if (event.key() == GLFW.GLFW_KEY_ENTER) {
-                boolean renamed = config.renameProfile(selectedProfile, renameBuffer);
-                if (renamed) {
-                    selectedProfile = renameBuffer;
-                    config.save();
-                    profileMessage("Профіль перейменовано на " + renameBuffer);
-                } else profileMessage("Не вдалося перейменувати профіль: default захищений; потрібне ім'я 1–32 символи A–Z, 0–9, _ або -.");
-                renamingProfile = false;
-                return true;
-            }
-            if (event.key() == GLFW.GLFW_KEY_BACKSPACE && !renameBuffer.isEmpty()) {
-                renameBuffer = renameBuffer.substring(0, renameBuffer.length() - 1);
-                return true;
-            }
-            if (event.key() >= GLFW.GLFW_KEY_A && event.key() <= GLFW.GLFW_KEY_Z) {
-                renameBuffer += (char) (event.key() + 32);
-                return true;
-            }
-            if (event.key() >= GLFW.GLFW_KEY_0 && event.key() <= GLFW.GLFW_KEY_9) {
-                renameBuffer += (char) event.key();
-                return true;
-            }
-            if (event.key() == GLFW.GLFW_KEY_MINUS) { renameBuffer += "-"; return true; }
-            if (event.key() == GLFW.GLFW_KEY_EQUAL && (event.modifiers() & GLFW.GLFW_MOD_SHIFT) != 0) {
-                renameBuffer += "_";
-                return true;
-            }
-            return true;
-        }
-        if (bindingModule != null) {
-            if (event.key() == GLFW.GLFW_KEY_ESCAPE) { bindingModule = null; return true; }
-            if (event.key() == GLFW.GLFW_KEY_BACKSPACE) {
-                bindingModule.keyCode(0);
-                bindingModule = null;
-                config.capture(modules);
-                config.save();
-                return true;
-            }
-            for (Module module : modules.all()) {
-                if (module != bindingModule && module.keyCode() == event.key() && event.key() != 0) {
-                    Minecraft.getInstance().gui.getChat().addMessage(Component.literal("[NIGHTSHADE] Ця клавіша вже призначена модулю " + module.name()));
-                    bindingModule = null;
-                    return true;
-                }
-            }
-            bindingModule.keyCode(event.key());
-            bindingModule = null;
-            config.capture(modules);
-            config.save();
-            return true;
+        if (binding != null) {
+            if (event.key() == GLFW.GLFW_KEY_ESCAPE) { binding = null; return true; }
+            if (event.key() == GLFW.GLFW_KEY_BACKSPACE) binding.keyCode(0); else binding.keyCode(event.key());
+            binding = null; config.capture(modules); config.save(); return true;
         }
         if (event.key() == GLFW.GLFW_KEY_ESCAPE) { onClose(); return true; }
-        if (event.key() == GLFW.GLFW_KEY_BACKSPACE && !searchQuery.isEmpty()) {
-            searchQuery = searchQuery.substring(0, searchQuery.length() - 1);
-            return true;
-        }
-        if (event.key() == GLFW.GLFW_KEY_SPACE) { searchQuery += " "; return true; }
-        if (event.key() >= GLFW.GLFW_KEY_A && event.key() <= GLFW.GLFW_KEY_Z) {
-            searchQuery += (char) (event.key() + (event.modifiers() == 0 ? 32 : 0));
-            return true;
-        }
-        return super.keyPressed(event);
+        if (event.key() == GLFW.GLFW_KEY_BACKSPACE && !search.isEmpty()) search = search.substring(0, search.length() - 1);
+        else if (event.key() >= GLFW.GLFW_KEY_A && event.key() <= GLFW.GLFW_KEY_Z) search += (char) (event.key() + 32);
+        else if (event.key() == GLFW.GLFW_KEY_SPACE) search += " ";
+        return true;
     }
+    @Override public boolean isPauseScreen() { return false; }
+    @Override public void onClose() { config.save(); super.onClose(); }
 }
