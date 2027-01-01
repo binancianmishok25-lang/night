@@ -39,7 +39,8 @@ public final class ClickGuiScreen extends Screen {
     private int scroll;
     private boolean dragging;
     private double dragX, dragY;
-    private int originX, originY;\n    private int offsetX, offsetY;
+    private int originX, originY;
+    private int offsetX, offsetY;
 
     public ClickGuiScreen(ModuleRegistry modules, ClientConfig config) {
         super(Component.literal("NIGHTSHADE"));
