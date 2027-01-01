@@ -29,7 +29,7 @@ final class ModuleLifecycleTest {
         int enabledCalls, disabledCalls, ticks;
         private final boolean failOnEnable;
         Probe(boolean failOnEnable) {
-            super("Probe", "Lifecycle test module", Category.MISC, 0);
+            super("Probe", "Lifecycle test module", Category.PLAYER, 0);
             this.failOnEnable = failOnEnable;
         }
         @Override protected void onEnable(Minecraft client) {
