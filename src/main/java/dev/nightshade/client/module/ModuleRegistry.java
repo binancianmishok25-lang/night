@@ -1,9 +1,5 @@
 package dev.nightshade.client.module;
 
-import dev.nightshade.client.module.movement.SprintModule;
-import dev.nightshade.client.module.movement.NoClipModule;
-import dev.nightshade.client.module.movement.LongJumpModule;
-import dev.nightshade.client.module.movement.FreecamModule;
 import dev.nightshade.client.module.player.AutoEatModule;
 import dev.nightshade.client.module.player.AutoRespawnModule;
 import dev.nightshade.client.module.player.AutoToolModule;
@@ -37,10 +33,6 @@ public final class ModuleRegistry {
         register(new BreadcrumbsModule());
         register(new BlockEspModule());
         register(new SpawnerRoomFinderModule());
-        register(new SprintModule());
-        register(new NoClipModule());
-        register(new LongJumpModule());
-        register(new FreecamModule());
         register(new AutoEatModule());
         register(new AutoRespawnModule());
         register(new AutoToolModule());
