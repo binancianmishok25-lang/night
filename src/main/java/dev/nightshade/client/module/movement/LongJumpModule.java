@@ -9,7 +9,7 @@ public final class LongJumpModule extends Module {
     private final NumberSetting horizontal = add(new NumberSetting("Horizontal", 0.85, 0.3, 1.6, 0.05));
     private final NumberSetting vertical = add(new NumberSetting("Vertical", 0.55, 0.25, 1.0, 0.05));
     private boolean launched;
-    public LongJumpModule() { super("Long Jump", "Застосовує один імпульс стрибка після приземлення.", Category.MOVEMENT, 0); }
+    public LongJumpModule() { super("Long Jump", "Застосовує один імпульс стрибка після приземлення.", Category.PLAYER, 0); }
     @Override protected void onEnable(Minecraft client) { launched = false; launchIfGrounded(client); }
     @Override protected void onTick(Minecraft client) {
         if (client.player == null) { setEnabled(false, client); return; }
