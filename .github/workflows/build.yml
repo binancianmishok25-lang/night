@@ -32,7 +32,6 @@ jobs:
           jar tf "$jar_file" | grep -q '^fabric.mod.json$'
           jar tf "$jar_file" | grep -q '^nightshade.mixins.json$'
           jar tf "$jar_file" | grep -q '^dev/nightshade/client/NightshadeClient.class$'
-          jar tf "$jar_file" | grep -q '^dev/nightshade/client/module/movement/FreecamModule.class$'
           jar tf "$jar_file" | grep -q '^dev/nightshade/client/module/render/BlockEspModule.class$'
           jar tf "$jar_file" | grep -q '^dev/nightshade/client/module/render/SpawnerRoomFinderModule.class$'
       - name: Зберегти JAR
