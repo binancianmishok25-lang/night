@@ -7,7 +7,7 @@ import net.minecraft.client.Minecraft;
 public final class NoClipModule extends Module {
     private boolean previousNoPhysics;
     public NoClipModule() {
-        super("NoClip", "Вимикає локальну колізію гравця; сервер може відхилити переміщення.", Category.MOVEMENT, 0);
+        super("NoClip", "Вимикає локальну колізію гравця; сервер може відхилити переміщення.", Category.PLAYER, 0);
     }
     @Override protected void onEnable(Minecraft client) {
         if (client.player == null) return;
