@@ -39,7 +39,7 @@ public final class ClickGuiScreen extends Screen {
     private int scroll;
     private boolean dragging;
     private double dragX, dragY;
-    private int originX, originY;
+    private int originX, originY;\n    private int offsetX, offsetY;
 
     public ClickGuiScreen(ModuleRegistry modules, ClientConfig config) {
         super(Component.literal("NIGHTSHADE"));
@@ -283,7 +283,7 @@ public final class ClickGuiScreen extends Screen {
         if (dragging) return true;
         return super.mouseDragged(event, mouseX, mouseY);
     }
-    @Override public boolean mouseReleased(MouseButtonEvent event) { dragging = false; return super.mouseReleased(event); }
+    @Override public boolean mouseReleased(MouseButtonEvent event) { if (dragging) config.guiPosition(offsetX, offsetY); dragging = false; return super.mouseReleased(event); }
     @Override public boolean mouseScrolled(double mouseX, double mouseY, double horizontal, double vertical) {
         if (mouseX < originX + SIDEBAR + 450) scroll = Math.max(0, Math.min(8, scroll + (vertical < 0 ? 1 : -1)));
         else config.opacity(config.opacity() + (vertical > 0 ? 0.03 : -0.03));
